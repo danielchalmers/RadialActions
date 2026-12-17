@@ -60,6 +60,9 @@ public sealed class KeyActionDefinition
 /// </summary>
 public partial class PieAction : ObservableObject
 {
+    // Persisted action fields are strings and value types. The snapshot is read only.
+    internal PieAction SnapshotForSave() => (PieAction)MemberwiseClone();
+
     public const string DefaultName = "New action";
     public const string DefaultIcon = "⚡";
     public const string DefaultScriptInterpreter = "powershell.exe";

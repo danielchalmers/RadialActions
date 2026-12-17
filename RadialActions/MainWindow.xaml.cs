@@ -218,7 +218,7 @@ public partial class MainWindow : Window
         Settings.Default.HasShownWelcomeNotification = true;
         if (Settings.CanBeSaved)
         {
-            Settings.Default.Save();
+            _ = Settings.Default.SaveAsync();
         }
     }
 
@@ -397,7 +397,7 @@ public partial class MainWindow : Window
         Log.Debug("Slices reordered by dragging");
         if (Settings.CanBeSaved)
         {
-            Settings.Default.Save();
+            _ = Settings.Default.SaveAsync();
         }
     }
 

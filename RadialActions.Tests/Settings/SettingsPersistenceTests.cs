@@ -38,10 +38,10 @@ public class SettingsPersistenceTests : IDisposable
     private string[] CorruptCopies => Directory.GetFiles(_directory, "*.corrupt-*");
 
     [Fact]
-    public void SaveToFile_KeepsPreviousVersionAsBackup()
+    public async Task SaveToFile_KeepsPreviousVersionAsBackup()
     {
-        Assert.True(CreateSettings("Ctrl+1").SaveToFile(_filePath));
-        Assert.True(CreateSettings("Ctrl+2").SaveToFile(_filePath));
+        Assert.True(await CreateSettings("Ctrl+1").SaveToFileAsync(_filePath));
+        Assert.True(await CreateSettings("Ctrl+2").SaveToFileAsync(_filePath));
 
         var current = Settings.LoadFromFile(_filePath, out var canBeSaved);
         Assert.True(canBeSaved);
@@ -51,6 +51,39 @@ public class SettingsPersistenceTests : IDisposable
         Assert.Equal("Ctrl+1", backup.ActivationHotkey);
 
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task QueuedSavesCaptureEditsAndPreserveOrder()
+    {
+        var settings = CreateSettings("Ctrl+1");
+        settings.Actions[0].Name = "First";
+        var first = settings.SaveToFileAsync(_filePath);
+        settings.Actions[0].Name = "Second";
+        settings.ActivationHotkey = "Ctrl+2";
+        var second = settings.SaveToFileAsync(_filePath);
+        settings.Actions.Clear();
+
+        Assert.True(await second);
+        Assert.True(await first);
+        var current = Settings.DeserializeFromJson(File.ReadAllText(_filePath));
+        var previous = Settings.DeserializeFromJson(File.ReadAllText(BackupPath));
+        Assert.Equal("Second", current.Actions[0].Name);
+        Assert.Equal("Ctrl+2", current.ActivationHotkey);
+        Assert.Equal("First", previous.Actions[0].Name);
+        Assert.Equal("Ctrl+1", previous.ActivationHotkey);
+    }
+
+    [Fact]
+    public async Task FailedSaveDoesNotPreventTheNextWrite()
+    {
+        var settings = CreateSettings("Ctrl+1");
+        Directory.CreateDirectory(_filePath + ".tmp");
+        Assert.False(await settings.SaveToFileAsync(_filePath));
+        Directory.Delete(_filePath + ".tmp");
+
+        Assert.True(await settings.SaveToFileAsync(_filePath));
+        Assert.True(File.Exists(_filePath));
     }
 
     [Fact]
@@ -64,10 +97,10 @@ public class SettingsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void LoadFromFile_EmptyFile_RestoresFromBackup()
+    public async Task LoadFromFile_EmptyFile_RestoresFromBackup()
     {
         File.WriteAllText(_filePath, string.Empty);
-        CreateSettings("Ctrl+9").SaveToFile(BackupPath);
+        Assert.True(await CreateSettings("Ctrl+9").SaveToFileAsync(BackupPath));
         File.Delete(BackupPath + ".bak");
 
         var settings = Settings.LoadFromFile(_filePath, out var canBeSaved);
@@ -78,11 +111,11 @@ public class SettingsPersistenceTests : IDisposable
     }
 
     [Fact]
-    public void LoadFromFile_CorruptFile_RestoresFromBackup()
+    public async Task LoadFromFile_CorruptFile_RestoresFromBackup()
     {
         const string garbage = "!!!not json!!!";
         File.WriteAllText(_filePath, garbage);
-        CreateSettings("Ctrl+9").SaveToFile(BackupPath);
+        Assert.True(await CreateSettings("Ctrl+9").SaveToFileAsync(BackupPath));
         File.Delete(BackupPath + ".bak");
 
         var settings = Settings.LoadFromFile(_filePath, out var canBeSaved);
