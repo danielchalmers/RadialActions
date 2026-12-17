@@ -13,6 +13,12 @@ internal sealed class PieAnimationService
         Duration duration,
         IEasingFunction easingFunction)
     {
+        // A running animation can be passing through the requested value on its way elsewhere.
+        if (!brush.HasAnimatedProperties && brush.Color == color)
+        {
+            return;
+        }
+
         if (animate)
         {
             AnimateBrushColor(brush, color, duration, easingFunction);
@@ -53,6 +59,11 @@ internal sealed class PieAnimationService
         Duration duration,
         IEasingFunction easingFunction)
     {
+        if (!element.HasAnimatedProperties && element.Opacity == opacity)
+        {
+            return;
+        }
+
         if (animate)
         {
             AnimateOpacity(element, opacity, duration, easingFunction);
@@ -175,7 +186,7 @@ internal sealed class PieAnimationService
     public void ResetClickScale(UIElement target)
     {
         var scaleTransform = FindScaleTransform(target);
-        if (scaleTransform != null)
+        if (scaleTransform != null && (scaleTransform.HasAnimatedProperties || scaleTransform.ScaleX != 1 || scaleTransform.ScaleY != 1))
         {
             SetScale(scaleTransform, 1);
         }
@@ -196,11 +207,18 @@ internal sealed class PieAnimationService
 
     private static ScaleTransform FindScaleTransform(UIElement target)
     {
-        return target.RenderTransform switch
+        var transform = target.RenderTransform;
+        if (transform is TransformGroup group)
         {
-            ScaleTransform scaleTransform => scaleTransform,
-            TransformGroup transformGroup => transformGroup.Children.OfType<ScaleTransform>().FirstOrDefault(),
-            _ => null,
-        };
+            foreach (var child in group.Children)
+            {
+                if (child is ScaleTransform scale)
+                {
+                    return scale;
+                }
+            }
+        }
+
+        return transform as ScaleTransform;
     }
 }
