@@ -9,8 +9,8 @@ namespace RadialActions;
 internal sealed class PieThemeSnapshot
 {
     // Code fallbacks match the app motion tokens in Themes/AppTheme.xaml, so the pie behaves the same if a lookup ever fails.
-    public static readonly Duration FallbackHoverDuration = new(TimeSpan.FromMilliseconds(83));
-    public static readonly Duration FallbackPressDuration = new(TimeSpan.FromMilliseconds(67));
+    public static readonly Duration FallbackHoverDuration = new(TimeSpan.FromMilliseconds(55));
+    public static readonly Duration FallbackPressDuration = new(TimeSpan.FromMilliseconds(40));
     public static readonly Duration FallbackReorderDuration = new(TimeSpan.FromMilliseconds(167));
 
     private static readonly FontFamily FallbackSymbolFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
