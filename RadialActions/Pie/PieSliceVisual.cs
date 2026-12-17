@@ -18,6 +18,7 @@ internal sealed class PieSliceVisual
     /// Where the slice's icon and label are centered, in canvas coordinates; also the point assistive technology clicks.
     /// </summary>
     public required Point ContentCenter { get; init; }
+    public Rect HintBounds { get; set; }
 
     /// <summary>
     /// Accent arc just inside the rim that marks the hovered, keyboard-selected or release-targeted slice; null when the slice is too narrow for one.

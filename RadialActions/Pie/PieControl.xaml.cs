@@ -59,6 +59,10 @@ public partial class PieControl : UserControl
         Keyboard,
     }
 
+    private PieAction _pendingContent;
+    private PieThemeSnapshot _contentTheme;
+    private SolidColorBrush _iconBrush;
+    private SolidColorBrush _labelBrush;
     private bool _renderRefreshPending;
     private DispatcherOperation _renderRefreshOperation;
     private DpiScale _buildDpi;
@@ -591,8 +595,15 @@ public partial class PieControl : UserControl
 
     private void OnSlicePropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (GetSliceRefresh(e.PropertyName) != SliceRefresh.None)
-            RequestRenderRefresh();
+        switch (GetSliceRefresh(e.PropertyName))
+        {
+            case SliceRefresh.Content:
+                RequestRenderRefresh(IsVisible ? null : sender as PieAction);
+                break;
+            case SliceRefresh.Layout:
+                RequestRenderRefresh();
+                break;
+        }
     }
 
     internal enum SliceRefresh { None, Content, Layout }
@@ -683,8 +694,9 @@ public partial class PieControl : UserControl
 
         // Outside high contrast, foregrounds don't change with selection, so every slice shares one frozen brush per role.
         var strokeBrush = CreateFrozenBrush(theme.StrokeColor);
-        var iconBrush = CreateFrozenBrush(theme.IconTextColor);
-        var labelBrush = CreateFrozenBrush(theme.LabelTextColor);
+        _contentTheme = theme;
+        _iconBrush = CreateFrozenBrush(theme.IconTextColor);
+        _labelBrush = CreateFrozenBrush(theme.LabelTextColor);
         var hintBrush = CreateFrozenBrush(theme.HintTextColor);
         var accentBrush = CreateFrozenBrush(theme.AccentColor);
 
@@ -807,56 +819,8 @@ public partial class PieControl : UserControl
             hintBounds.Union(AddRimHint(releaseHint, hintPosition));
             sliceVisual.ReleaseHint = releaseHint;
 
-            var content = PieVisualBuilder.CreateSliceContent(
-                sliceAction,
-                theme.IconTextStyle,
-                theme.LabelTextStyle,
-                sliceVisual.ForegroundBrush ?? iconBrush,
-                sliceVisual.ForegroundBrush ?? labelBrush,
-                theme.IconToLabelSpacing,
-                theme.ContentPadding,
-                contentScale);
-            if (content.Panel == null)
-            {
-                continue;
-            }
-
-            var hintKeepOut = hintBounds;
-            hintKeepOut.Offset(-center.X, -center.Y);
-            hintKeepOut.Inflate(LabelHintGap, LabelHintGap);
-            if (FitSliceLabel(content, textPosition - center, startAngle, endAngle, hintKeepOut, theme))
-            {
-                // Trimmed names stay discoverable: the slice's automation name always carries the full name, and sighted users get it on hover.
-                slice.ToolTip = sliceAction.Name;
-            }
-
-            var contentPanel = content.Panel;
-            contentPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var contentSize = contentPanel.DesiredSize;
-
-            var contentLeft = SnapToDevicePixel(textPosition.X - (contentSize.Width / 2), isXAxis: true);
-            var contentTop = SnapToDevicePixel(textPosition.Y - (contentSize.Height / 2), isXAxis: false);
-            Canvas.SetLeft(contentPanel, contentLeft);
-            Canvas.SetTop(contentPanel, contentTop);
-
-            // Counter-rotate about the content's own center first, then orbit around the pie
-            // center, so the content follows its slice during reordering but stays upright.
-            var contentMargin = contentPanel.Margin;
-            var contentCounter = new RotateTransform(
-                0,
-                (contentSize.Width - contentMargin.Left - contentMargin.Right) / 2,
-                (contentSize.Height - contentMargin.Top - contentMargin.Bottom) / 2);
-            var contentOrbit = new RotateTransform(
-                0,
-                center.X - contentLeft - contentMargin.Left,
-                center.Y - contentTop - contentMargin.Top);
-            contentPanel.RenderTransform = new TransformGroup { Children = { contentCounter, contentOrbit } };
-            sliceVisual.ContentPanel = contentPanel;
-            sliceVisual.ContentCounter = contentCounter;
-            sliceVisual.ContentOrbit = contentOrbit;
-
-            Panel.SetZIndex(contentPanel, SliceContentZIndex);
-            PieCanvas.Children.Add(contentPanel);
+            sliceVisual.HintBounds = hintBounds;
+            BuildSliceContent(sliceVisual);
         }
 
         _selectionController.EnsureSelectionIsValid(_selectionItems);
@@ -872,6 +836,85 @@ public partial class PieControl : UserControl
             : PieSelectionController.NoSelection;
         RefreshVisualState(animate: false, hoveredIndex);
         ResetAutomationChildren();
+    }
+
+    private void RefreshSliceContent(PieAction action)
+    {
+        foreach (var visual in _sliceVisuals)
+        {
+            if (visual.Action != action)
+                continue;
+
+            if (visual.ContentPanel != null)
+                PieCanvas.Children.Remove(visual.ContentPanel);
+
+            visual.ContentPanel = null;
+            visual.ContentCounter = null;
+            visual.ContentOrbit = null;
+            visual.Path.ClearValue(ToolTipProperty);
+            BuildSliceContent(visual);
+        }
+    }
+
+    private void BuildSliceContent(PieSliceVisual sliceVisual)
+    {
+        var theme = _contentTheme;
+        var center = _layoutCenter;
+        var contentScale = PieLayoutCalculator.GetContentScale(_layoutOuterRadius);
+        var startAngle = (sliceVisual.Index * _layoutAngleStep) - 90;
+        var endAngle = startAngle + _layoutAngleStep;
+        var textPosition = sliceVisual.ContentCenter;
+        var sliceAction = sliceVisual.Action;
+        var content = PieVisualBuilder.CreateSliceContent(
+            sliceAction,
+            theme.IconTextStyle,
+            theme.LabelTextStyle,
+            sliceVisual.ForegroundBrush ?? _iconBrush,
+            sliceVisual.ForegroundBrush ?? _labelBrush,
+            theme.IconToLabelSpacing,
+            theme.ContentPadding,
+            contentScale);
+        if (content.Panel == null)
+        {
+            return;
+        }
+
+        var hintKeepOut = sliceVisual.HintBounds;
+        hintKeepOut.Offset(-center.X, -center.Y);
+        hintKeepOut.Inflate(LabelHintGap, LabelHintGap);
+        if (FitSliceLabel(content, textPosition - center, startAngle, endAngle, hintKeepOut, theme))
+        {
+            // Trimmed names stay discoverable: the slice's automation name always carries the full name, and sighted users get it on hover.
+            sliceVisual.Path.ToolTip = sliceAction.Name;
+        }
+
+        var contentPanel = content.Panel;
+        contentPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var contentSize = contentPanel.DesiredSize;
+
+        var contentLeft = SnapToDevicePixel(textPosition.X - (contentSize.Width / 2), isXAxis: true);
+        var contentTop = SnapToDevicePixel(textPosition.Y - (contentSize.Height / 2), isXAxis: false);
+        Canvas.SetLeft(contentPanel, contentLeft);
+        Canvas.SetTop(contentPanel, contentTop);
+
+        // Counter-rotate about the content's own center first, then orbit around the pie
+        // center, so the content follows its slice during reordering but stays upright.
+        var contentMargin = contentPanel.Margin;
+        var contentCounter = new RotateTransform(
+            0,
+            (contentSize.Width - contentMargin.Left - contentMargin.Right) / 2,
+            (contentSize.Height - contentMargin.Top - contentMargin.Bottom) / 2);
+        var contentOrbit = new RotateTransform(
+            0,
+            center.X - contentLeft - contentMargin.Left,
+            center.Y - contentTop - contentMargin.Top);
+        contentPanel.RenderTransform = new TransformGroup { Children = { contentCounter, contentOrbit } };
+        sliceVisual.ContentPanel = contentPanel;
+        sliceVisual.ContentCounter = contentCounter;
+        sliceVisual.ContentOrbit = contentOrbit;
+
+        Panel.SetZIndex(contentPanel, SliceContentZIndex);
+        PieCanvas.Children.Add(contentPanel);
     }
 
     private void AddCenterVisual(PieThemeSnapshot theme, Point center, double innerRadius, double contentScale)
@@ -1592,8 +1635,10 @@ public partial class PieControl : UserControl
         RequestRenderRefresh();
     }
 
-    private void RequestRenderRefresh()
+    private void RequestRenderRefresh(PieAction contentOnly = null)
     {
+        // A layout change or edits to different slices in one batch need a full rebuild.
+        _pendingContent = !_renderRefreshPending || _pendingContent == contentOnly ? contentOnly : null;
         _renderRefreshPending = true;
 
         if (!IsLoaded)
@@ -1624,6 +1669,15 @@ public partial class PieControl : UserControl
             if (!IsLoaded)
             {
                 Log.Debug("Skipping render refresh because PieControl is unloaded");
+                return;
+            }
+
+            var action = _pendingContent;
+            _pendingContent = null;
+            if (action != null && !IsVisible && _drag == null)
+            {
+                _renderRefreshPending = false;
+                RefreshSliceContent(action);
                 return;
             }
 
