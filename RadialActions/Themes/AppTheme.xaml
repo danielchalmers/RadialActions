@@ -14,6 +14,7 @@
     <Duration x:Key="MotionDurationNormal">0:0:0.167</Duration>
     <Duration x:Key="MotionDurationMenuEnter">0:0:0.09</Duration>
     <Duration x:Key="MotionDurationMenuExit">0:0:0.06</Duration>
+    <sys:Double x:Key="MotionMenuEnterOpacity">0.35</sys:Double>
     <sys:Double x:Key="MotionMenuEnterScale">0.96</sys:Double>
     <sys:Double x:Key="MotionMenuExitScale">0.98</sys:Double>
 

@@ -38,6 +38,7 @@ public partial class MainWindow : Window
             PieMenu,
             (Storyboard)Resources["FadeInStoryboard"],
             (Storyboard)Resources["FadeOutStoryboard"],
+            (double)FindResource("MotionMenuEnterOpacity"),
             (double)FindResource("MotionMenuEnterScale"));
     }
 

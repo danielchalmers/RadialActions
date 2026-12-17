@@ -12,23 +12,27 @@ internal sealed class MenuService
     private readonly PieControl _pieMenu;
     private readonly Storyboard _enterStoryboard;
     private readonly Storyboard _exitStoryboard;
+    private readonly double _enterStartOpacity;
     private readonly double _enterStartScale;
     private readonly Dispatcher _dispatcher;
     private readonly MenuTransitionState _state = new();
 
     /// <param name="pieMenu">The pie, whose ScaleTransform render transform the storyboards animate.</param>
+    /// <param name="enterStartOpacity">The opacity of the first submitted frame (MotionMenuEnterOpacity).</param>
     /// <param name="enterStartScale">The scale the entrance grows from (MotionMenuEnterScale).</param>
     public MenuService(
         Window window,
         PieControl pieMenu,
         Storyboard enterStoryboard,
         Storyboard exitStoryboard,
+        double enterStartOpacity,
         double enterStartScale)
     {
         _window = window;
         _pieMenu = pieMenu;
         _enterStoryboard = enterStoryboard;
         _exitStoryboard = exitStoryboard;
+        _enterStartOpacity = enterStartOpacity;
         _enterStartScale = enterStartScale;
         _dispatcher = window.Dispatcher;
     }
@@ -62,8 +66,11 @@ internal sealed class MenuService
         var step = _state.Open();
         if (step == MenuOpenStep.ShowThenEnter)
         {
-            _window.Opacity = 0;
-            SetPieScale(_enterStartScale);
+            // Windows hit-tests the last submitted layered surface. Give the first frame visible,
+            // hittable wedges while WPF prepares the entrance animation.
+            var reducedMotion = PieAnimationService.IsReducedMotionEnabled();
+            _window.Opacity = reducedMotion ? 1 : _enterStartOpacity;
+            SetPieScale(reducedMotion ? 1 : _enterStartScale);
 
             if (!_window.IsVisible)
             {
@@ -90,15 +97,11 @@ internal sealed class MenuService
     }
 
     /// <summary>
-    /// Starts the entrance only after the layered window has rendered and submitted a frame.
+    /// Starts animating only after the layered window has rendered and submitted its initial pose.
     /// </summary>
     /// <remarks>
-    /// The OS hit-tests a layered window against its last submitted surface, and the first submission after
-    /// <see cref="Window.Show"/> lags by several frames. Starting the animation immediately made the fade run
-    /// against a still-invisible, click-through window: the menu appeared mid-animation at high opacity, and
-    /// clicks in that gap fell through to the window beneath, which dismissed the menu via deactivation.
-    /// Waiting two composition ticks (one to render the shown surface, one so it is submitted) keeps the menu
-    /// hittable from the first visible pixel and lets the full fade actually be seen.
+    /// Starting the storyboard in Show can advance the fade before Windows receives its first surface.
+    /// Allow one tick to render the shown window and another to submit it.
     /// </remarks>
     private void BeginEnterWhenSurfaceReady()
     {

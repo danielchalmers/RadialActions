@@ -14,6 +14,28 @@ public class PieThemePaletteTests
 
     public static TheoryData<string> Themes => new() { "Light", "Dark" };
 
+    [Fact]
+    public void MenuStartsWithVisibleWedges()
+    {
+        var opacity = (double)AppThemeToken("MotionMenuEnterOpacity");
+        Assert.True(opacity > 0 && opacity <= 1);
+    }
+
+    [Fact]
+    public void SliceMotionMatchesFallbacks()
+    {
+        static TimeSpan Duration(string key) => TimeSpan.Parse(AppThemeToken(key).Value, System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(PieThemeSnapshot.FallbackHoverDuration.TimeSpan, Duration("MotionDurationFast"));
+        Assert.Equal(PieThemeSnapshot.FallbackPressDuration.TimeSpan, Duration("MotionDurationPress"));
+    }
+
+    private static XElement AppThemeToken(string key)
+    {
+        var theme = XDocument.Load(FindThemePath("Themes", "AppTheme.xaml")).Root;
+        return theme.Elements().Single(element => (string)element.Attribute(XamlNamespace + "Key") == key);
+    }
+
     [Theory]
     [MemberData(nameof(Themes))]
     public void LabelText_ReachesTextContrastOnEverySliceFill(string theme)
@@ -114,17 +136,19 @@ public class PieThemePaletteTests
                 element => (Color)ColorConverter.ConvertFromString((string)element.Attribute("Color")));
     }
 
-    private static string FindPieThemePath()
+    private static string FindPieThemePath() => FindThemePath("Pie", "PieTheme.xaml");
+
+    private static string FindThemePath(string folder, string file)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
         {
-            var candidate = Path.Combine(directory.FullName, "RadialActions", "Pie", "PieTheme.xaml");
+            var candidate = Path.Combine(directory.FullName, "RadialActions", folder, file);
             if (File.Exists(candidate))
             {
                 return candidate;
             }
         }
 
-        throw new FileNotFoundException("Couldn't find RadialActions/Pie/PieTheme.xaml above the test output directory.");
+        throw new FileNotFoundException($"Couldn't find RadialActions/{folder}/{file} above the test output directory.");
     }
 }
