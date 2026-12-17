@@ -47,8 +47,7 @@ public partial class SettingsWindow : Window
     {
         if (Settings.CanBeSaved)
         {
-            Settings.Default.Save();
-            Log.Information("Settings saved");
+            _ = Settings.Default.SaveAsync();
         }
     }
 

@@ -77,6 +77,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        RadialActions.Properties.Settings.FlushPendingSave();
         _singleInstance?.Dispose();
         base.OnExit(e);
     }

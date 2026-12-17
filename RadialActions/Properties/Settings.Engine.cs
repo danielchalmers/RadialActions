@@ -8,6 +8,7 @@ namespace RadialActions.Properties;
 public sealed partial class Settings : ObservableObject
 {
     private static readonly Lazy<Settings> _default = new(LoadAndProbeWritability);
+    private Task<bool> _pendingSave = Task.FromResult(true);
 
     private static readonly JsonSerializerSettings _jsonSerializerSettings = new()
     {
@@ -61,41 +62,68 @@ public sealed partial class Settings : ObservableObject
     /// <summary>
     /// Saves to the default path in JSON format.
     /// </summary>
-    public bool Save() => SaveToFile(FilePath);
+    public Task<bool> SaveAsync() => SaveToFileAsync(FilePath);
+
+    internal static void FlushPendingSave()
+    {
+        if (_default.IsValueCreated)
+        {
+            Default._pendingSave.GetAwaiter().GetResult();
+        }
+    }
 
     /// <summary>
     /// Saves to the given path in JSON format, keeping the previous version as a backup.
     /// </summary>
-    internal bool SaveToFile(string filePath)
+    internal Task<bool> SaveToFileAsync(string filePath)
     {
-        Log.Information($"Saving to {filePath}");
+        // Capture on the UI thread so serialization never races edits to the live actions.
+        var snapshot = (Settings)MemberwiseClone();
+#pragma warning disable MVVMTK0034 // The generated setter would notify subscribers copied from the live settings.
+        snapshot._actions = Actions == null ? null : new(Actions.Select(action => action?.SnapshotForSave()));
+#pragma warning restore MVVMTK0034
 
+        // The temporary file and backup are shared. Write snapshots in request order.
+        var previous = _pendingSave;
+        _pendingSave = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            return await snapshot.WriteSnapshotAsync(filePath).ConfigureAwait(false);
+        });
+        return _pendingSave;
+    }
+
+    private async Task<bool> WriteSnapshotAsync(string filePath)
+    {
+        string json;
         try
         {
-            var json = SerializeToJson();
-
-            // Attempt to save multiple times.
-            for (var i = 0; i < 4; i++)
-            {
-                try
-                {
-                    WriteAllTextAtomically(filePath, json);
-                    return true;
-                }
-                catch
-                {
-                    // Wait before next attempt to read.
-                    Log.Debug("Couldn't save file; Waiting a bit");
-                    Thread.Sleep(250);
-                }
-            }
+            json = SerializeToJson();
         }
-        catch (JsonSerializationException ex)
+        catch (JsonException ex)
         {
             Log.Error(ex, "Failed to save settings");
+            return false;
         }
 
-        return false;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                WriteAllTextAtomically(filePath, json);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 4 || ex is UnauthorizedAccessException)
+                {
+                    Log.Warning(ex, "Failed to save settings to {FilePath}", filePath);
+                    return false;
+                }
+
+                await Task.Delay(250).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

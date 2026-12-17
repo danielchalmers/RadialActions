@@ -36,11 +36,11 @@ public partial class AboutSettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void OpenSettingsFile()
+    private async Task OpenSettingsFileAsync()
     {
         if (RadialActions.Properties.Settings.CanBeSaved)
         {
-            RadialActions.Properties.Settings.Default.Save();
+            await RadialActions.Properties.Settings.Default.SaveAsync();
         }
 
         var path = RadialActions.Properties.Settings.FilePath;
