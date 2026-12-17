@@ -9,11 +9,11 @@
     -->
 
     <!--  Motion: durations and Fluent easing curves shared by the menu window, the pie and controls  -->
-    <Duration x:Key="MotionDurationPress">0:0:0.067</Duration>
-    <Duration x:Key="MotionDurationFast">0:0:0.083</Duration>
+    <Duration x:Key="MotionDurationPress">0:0:0.04</Duration>
+    <Duration x:Key="MotionDurationFast">0:0:0.055</Duration>
     <Duration x:Key="MotionDurationNormal">0:0:0.167</Duration>
-    <Duration x:Key="MotionDurationMenuEnter">0:0:0.2</Duration>
-    <Duration x:Key="MotionDurationMenuExit">0:0:0.1</Duration>
+    <Duration x:Key="MotionDurationMenuEnter">0:0:0.09</Duration>
+    <Duration x:Key="MotionDurationMenuExit">0:0:0.06</Duration>
     <sys:Double x:Key="MotionMenuEnterScale">0.96</sys:Double>
     <sys:Double x:Key="MotionMenuExitScale">0.98</sys:Double>
 
