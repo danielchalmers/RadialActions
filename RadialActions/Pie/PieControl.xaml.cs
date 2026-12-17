@@ -591,8 +591,19 @@ public partial class PieControl : UserControl
 
     private void OnSlicePropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        RequestRenderRefresh();
+        if (GetSliceRefresh(e.PropertyName) != SliceRefresh.None)
+            RequestRenderRefresh();
     }
+
+    internal enum SliceRefresh { None, Content, Layout }
+
+    internal static SliceRefresh GetSliceRefresh(string propertyName) => propertyName switch
+    {
+        null or "" or nameof(PieAction.IsEnabled) => SliceRefresh.Layout,
+        nameof(PieAction.Name) or nameof(PieAction.Icon) => SliceRefresh.Content,
+        // Invocation and accessibility read execution details directly from the action.
+        _ => SliceRefresh.None,
+    };
 
     private void CreatePieMenu()
     {
