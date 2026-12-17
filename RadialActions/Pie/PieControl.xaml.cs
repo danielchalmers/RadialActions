@@ -63,6 +63,7 @@ public partial class PieControl : UserControl
     private DispatcherOperation _renderRefreshOperation;
     private DpiScale _buildDpi;
     private readonly List<PieSliceVisual> _sliceVisuals = [];
+    private readonly List<PieSelectionController.Item> _selectionItems = [];
     private PieCenterVisual _centerVisual;
     private readonly PieAnimationService _animationService = new();
     private readonly PieSelectionController _selectionController = new();
@@ -183,7 +184,13 @@ public partial class PieControl : UserControl
             }
 
             _isReleaseTriggerArmed = value;
-            RefreshVisualState(animate: true);
+            if (!_isDismissing)
+            {
+                foreach (var slice in _sliceVisuals)
+                {
+                    ApplyReleaseHintVisual(slice, IsHighlighted(slice), animate: true);
+                }
+            }
         }
     }
 
@@ -312,7 +319,7 @@ public partial class PieControl : UserControl
     /// </summary>
     internal void SelectSliceForAutomation(PieSliceVisual sliceVisual)
     {
-        if (_isDismissing || !_sliceVisuals.Contains(sliceVisual) || !_selectionController.TrySelect(sliceVisual.Index, GetSelectionItems()))
+        if (_isDismissing || !_sliceVisuals.Contains(sliceVisual) || !_selectionController.TrySelect(sliceVisual.Index, _selectionItems))
         {
             return;
         }
@@ -328,7 +335,7 @@ public partial class PieControl : UserControl
     /// </summary>
     internal void InvokeSliceFromAutomation(PieSliceVisual sliceVisual)
     {
-        if (!CanInvokeFromAutomation || !_sliceVisuals.Contains(sliceVisual) || !_selectionController.TrySelect(sliceVisual.Index, GetSelectionItems()))
+        if (!CanInvokeFromAutomation || !_sliceVisuals.Contains(sliceVisual) || !_selectionController.TrySelect(sliceVisual.Index, _selectionItems))
         {
             return;
         }
@@ -365,7 +372,7 @@ public partial class PieControl : UserControl
             return true;
         }
 
-        if (!_selectionController.TrySelectDigit(digit, GetSelectionItems()))
+        if (!_selectionController.TrySelectDigit(digit, _selectionItems))
         {
             return false;
         }
@@ -402,7 +409,8 @@ public partial class PieControl : UserControl
             return;
         }
 
-        var items = GetSelectionItems();
+        var previous = _interactionMode == InteractionMode.Keyboard ? GetSelectedSliceVisual() : null;
+        var items = _selectionItems;
         switch (key)
         {
             case Key.Tab when isShiftPressed:
@@ -428,7 +436,17 @@ public partial class PieControl : UserControl
         }
 
         EnterKeyboardInteractionMode();
-        RefreshVisualState(animate: true);
+        if (previous == null)
+        {
+            // Switching from mouse input can also clear a hovered hub or wedge.
+            RefreshVisualState(animate: true);
+        }
+        else if (previous.Index != _selectionController.SelectedIndex)
+        {
+            ApplySliceNormalVisual(previous, animate: true);
+            ApplySliceHoverVisual(GetSelectedSliceVisual(), animate: true);
+        }
+
         AnnounceKeyboardSelection();
     }
 
@@ -505,7 +523,8 @@ public partial class PieControl : UserControl
 
     private PieSliceVisual GetSelectedSliceVisual()
     {
-        return _sliceVisuals.FirstOrDefault(slice => slice.Index == _selectionController.SelectedIndex);
+        var index = _selectionController.SelectedIndex;
+        return index >= 0 && index < _sliceVisuals.Count ? _sliceVisuals[index] : null;
     }
 
     public static readonly DependencyProperty SlicesProperty =
@@ -579,6 +598,7 @@ public partial class PieControl : UserControl
     {
         PieCanvas.Children.Clear();
         _sliceVisuals.Clear();
+        _selectionItems.Clear();
         _centerVisual = null;
         _renderRefreshPending = false;
         _drag = null;
@@ -728,6 +748,7 @@ public partial class PieControl : UserControl
                 ForegroundBrush = theme.IsHighContrast ? new SolidColorBrush(theme.LabelTextColor) : null,
             };
             _sliceVisuals.Add(sliceVisual);
+            _selectionItems.Add(sliceVisual.ToSelectionItem());
             AttachSliceInputHandlers(sliceVisual);
 
             Panel.SetZIndex(slice, SliceZIndex);
@@ -827,7 +848,7 @@ public partial class PieControl : UserControl
             PieCanvas.Children.Add(contentPanel);
         }
 
-        _selectionController.EnsureSelectionIsValid(GetSelectionItems());
+        _selectionController.EnsureSelectionIsValid(_selectionItems);
 
         Log.Debug(
             "Pie menu rendered with {SliceCount} slices at {CanvasSize}px",
@@ -1429,6 +1450,13 @@ public partial class PieControl : UserControl
     }
 
     // geometricHoverIndex names a slice to treat as hovered in mouse mode even though it hasn't been hit-tested yet.
+    private bool IsHighlighted(PieSliceVisual slice, int geometricHoverIndex = PieSelectionController.NoSelection)
+    {
+        return _interactionMode == InteractionMode.Keyboard
+            ? _selectionController.SelectedIndex == slice.Index
+            : slice.Path.IsMouseOver || slice.Index == geometricHoverIndex;
+    }
+
     private void RefreshVisualState(bool animate, int geometricHoverIndex = PieSelectionController.NoSelection)
     {
         if (_isDismissing)
@@ -1438,18 +1466,7 @@ public partial class PieControl : UserControl
 
         foreach (var sliceVisual in _sliceVisuals)
         {
-            var isSelectedOrHovered = _interactionMode == InteractionMode.Keyboard
-                ? _selectionController.SelectedIndex == sliceVisual.Index
-                : sliceVisual.Path.IsMouseOver || sliceVisual.Index == geometricHoverIndex;
-
-            if (isSelectedOrHovered)
-            {
-                ApplySliceHoverVisual(sliceVisual, animate);
-            }
-            else
-            {
-                ApplySliceNormalVisual(sliceVisual, animate);
-            }
+            ApplySliceVisual(sliceVisual, IsHighlighted(sliceVisual, geometricHoverIndex), animate);
         }
 
         var isCenterHovered = _centerVisual != null
@@ -1601,11 +1618,6 @@ public partial class PieControl : UserControl
 
             CreatePieMenu();
         }, priority);
-    }
-
-    private PieSelectionController.Item[] GetSelectionItems()
-    {
-        return _sliceVisuals.Select(static slice => slice.ToSelectionItem()).ToArray();
     }
 
     private Point SnapPoint(Point point)

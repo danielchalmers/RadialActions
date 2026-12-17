@@ -72,7 +72,7 @@ internal sealed class MenuService
         }
 
         _window.Activate();
-        _ = FocusMenuForKeyboardInputAsync();
+        FocusMenuForKeyboardInput();
         _pieMenu.ResetInputState();
         _window.IsHitTestVisible = true;
 
@@ -171,7 +171,7 @@ internal sealed class MenuService
         }
     }
 
-    private async Task FocusMenuForKeyboardInputAsync()
+    private void FocusMenuForKeyboardInput()
     {
         if (!_window.IsVisible)
         {
@@ -181,9 +181,10 @@ internal sealed class MenuService
         _window.Focus();
         Keyboard.Focus(_pieMenu);
 
-        await _dispatcher.InvokeAsync(() =>
+        // Activation can finish after Show. Retry only if focus didn't stick.
+        _dispatcher.InvokeAsync(() =>
         {
-            if (!_window.IsVisible)
+            if (!_state.IsOpen || !_window.IsVisible || _pieMenu.IsKeyboardFocused)
             {
                 return;
             }
