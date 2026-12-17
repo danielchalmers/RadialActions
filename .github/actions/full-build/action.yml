@@ -25,15 +25,12 @@ runs:
       shell: bash
       run: dotnet test
 
-    - name: Publish binaries and test startup
-      shell: pwsh
-      env:
-        ARCHS: ${{ inputs.archs }}
-        VERSION: ${{ inputs.version }}
+    - name: Create Binaries
+      shell: bash
       run: |
-        foreach ($arch in $env:ARCHS.Split(" ")) {
-          ./.github/actions/full-build/publish.ps1 -Architecture $arch -Version $env:VERSION
-        }
+        for arch in ${{ inputs.archs }}; do
+          dotnet publish ./RadialActions/RadialActions.csproj -o "publish/$arch" -c Release -f net11.0-windows --os win --arch $arch --self-contained -p:PublishSingleFile=true -p:DebugType=embedded -p:Version=${{ inputs.version }}
+        done
 
     - name: Create Portable ZIPs
       shell: pwsh

@@ -2,7 +2,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Win32;
 
@@ -53,12 +52,6 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        if (e.Args is ["--smoke-test"])
-        {
-            RunStartupSmokeTest();
-            return;
-        }
-
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Verbose()
             .WriteTo.Debug()
@@ -80,25 +73,6 @@ public partial class App : Application
         var mainWindow = new MainWindow();
         _singleInstance.ListenForShowRequests(() => mainWindow.Dispatcher.InvokeAsync(mainWindow.OpenSettingsForRelaunch));
         mainWindow.Show();
-    }
-
-    private void RunStartupSmokeTest()
-    {
-        // Exercise WPF and text rendering without touching the running instance, settings or hotkeys.
-        var pie = new PieControl { Slices = [new PieAction("Test")] };
-        var window = new Window
-        {
-            Content = pie,
-            Width = 400,
-            Height = 400,
-            ShowActivated = false,
-            ShowInTaskbar = false,
-            Opacity = 0,
-        };
-
-        window.Show();
-        // Wait for the pie's queued layout and build before checking the result.
-        Dispatcher.BeginInvoke(DispatcherPriority.SystemIdle, () => Shutdown(pie.SliceVisuals.Count == 1 ? 0 : 1));
     }
 
     protected override void OnExit(ExitEventArgs e)

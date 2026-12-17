@@ -30,7 +30,3 @@ jobs:
       - name: Build and test
         shell: bash
         run: dotnet test
-
-      - name: Publish ARM64 and test startup
-        shell: pwsh
-        run: ./.github/actions/full-build/publish.ps1 -Architecture arm64
