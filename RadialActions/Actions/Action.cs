@@ -264,7 +264,7 @@ public partial class PieAction : ObservableObject
             psi.WorkingDirectory = WorkingDirectory;
         }
 
-        Process.Start(psi);
+        using var process = Process.Start(psi);
     }
 
     private void ExecuteScript()
